@@ -223,6 +223,18 @@ body{background:var(--bg);color:var(--t1);font-family:-apple-system,BlinkMacSyst
 .nt-stamp{padding:0 18px;font-size:11px;color:var(--t2);line-height:1.6}
 .nt-hist{padding:4px 18px 0;font-size:11px;color:var(--t3);line-height:1.6}
 .nt-foot{display:flex;justify-content:space-between;padding:10px 18px 0}
+/* Notes sheet: draggable grip to expand */
+#notes-modal .modal-handle{position:relative;cursor:ns-resize;touch-action:none;margin:14px auto 14px}
+#notes-modal .modal-handle::after{content:"";position:absolute;left:-90px;right:-90px;top:-14px;bottom:-14px}
+#notes-modal .modal-handle::before{content:"";position:absolute;left:-2px;right:-2px;top:-2px;bottom:-2px;border-radius:999px;background:inherit;opacity:0;transition:opacity .15s}
+#notes-modal .modal-sheet.nt-dragging{transition:none;user-select:none;-webkit-user-select:none}
+#notes-modal .modal-sheet.nt-dragging .modal-handle,#notes-modal .modal-handle:hover{background:var(--gold)}
+#notes-modal .modal-sheet.nt-tall{display:flex;flex-direction:column;overflow:hidden}
+#notes-modal .modal-sheet.nt-tall .modal-handle{flex:none}
+#notes-modal .modal-sheet.nt-tall #notes-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+#notes-modal .modal-sheet.nt-tall #notes-body>*{flex:none}
+#notes-modal .modal-sheet.nt-tall #notes-body>.nt-area{flex:1 1 auto;max-height:none;resize:none;min-height:140px}
+
 .qadd{margin-left:auto;width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--t2);font-size:16px;line-height:1;cursor:pointer;padding:0;margin-bottom:4px;display:inline-flex;align-items:center;justify-content:center}
 .qadd:hover{color:#fff;border-color:rgba(255,255,255,.4)}
 .qadd+.rb{margin-left:8px}
@@ -5042,7 +5054,43 @@ function closeNotes(){
   flushNote();
   document.getElementById("notes-modal").classList.remove("open");
   noteCur=null;
+  setTimeout(()=>{if(window.notesResetSize)window.notesResetSize();},360);
 }
+/* Drag the notes grip upward to make the sheet taller */
+(function(){
+  const modal=document.getElementById("notes-modal");
+  const sheet=modal.querySelector(".modal-sheet");
+  const grip=sheet.querySelector(".modal-handle");
+  let startY=0,startH=0,natural=0,drag=false;
+  const maxH=()=>Math.round(window.innerHeight-10);
+  function setH(h){
+    h=Math.max(natural,Math.min(maxH(),h));
+    if(h<=natural+6){sheet.classList.remove("nt-tall");sheet.style.height="";sheet.style.maxHeight="";return;}
+    sheet.classList.add("nt-tall");
+    sheet.style.maxHeight=h+"px";sheet.style.height=h+"px";
+  }
+  grip.addEventListener("pointerdown",e=>{
+    drag=true;startY=e.clientY;
+    startH=sheet.getBoundingClientRect().height;
+    if(!sheet.classList.contains("nt-tall"))natural=startH;
+    sheet.classList.add("nt-dragging");
+    try{grip.setPointerCapture(e.pointerId);}catch(_){}
+    e.preventDefault();
+  });
+  grip.addEventListener("pointermove",e=>{if(drag)setH(startH+(startY-e.clientY));});
+  const end=e=>{if(!drag)return;drag=false;sheet.classList.remove("nt-dragging");try{grip.releasePointerCapture(e.pointerId);}catch(_){}};
+  grip.addEventListener("pointerup",end);
+  grip.addEventListener("pointercancel",end);
+  grip.addEventListener("dblclick",()=>{ // double-click: toggle full height / back
+    natural=natural||sheet.getBoundingClientRect().height;
+    if(sheet.classList.contains("nt-tall")){sheet.classList.remove("nt-tall");sheet.style.height="";sheet.style.maxHeight="";}
+    else{sheet.classList.add("nt-tall");sheet.style.maxHeight=sheet.style.height=maxH()+"px";}
+  });
+  window.addEventListener("resize",()=>{if(sheet.classList.contains("nt-tall")){const h=Math.min(parseFloat(sheet.style.height)||0,maxH());sheet.style.maxHeight=sheet.style.height=h+"px";}});
+  // reset to normal size whenever the notes sheet closes
+  window.notesResetSize=function(){sheet.classList.remove("nt-tall","nt-dragging");sheet.style.height="";sheet.style.maxHeight="";natural=0;};
+})();
+
 function notesCreate(){
   noteCur={id:"n"+Date.now(),body:"",created:null,updated:null,edits:[],isNew:true};
   renderNoteEditor();openNotesModal();
