@@ -1291,6 +1291,26 @@ const SLOTS=[
   {id:"special",      label:"Special Occasion", color:"#6B4C2A"},
   {id:"unknown",      label:"Unknown",          color:"#7A6A5A"},
 ];
+function shortName(name,house){
+  name=String(name==null?"":name);house=String(house==null?"":house).trim();
+  if(!house)return name;
+  const norm=x=>x.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+  const cands=[house];
+  const noMaison=house.replace(/^(maison|parfums?|house of|la maison)\s+/i,"");
+  if(noMaison&&noMaison!==house)cands.push(noMaison);
+  cands.sort((a,b)=>b.length-a.length);
+  const n=norm(name);
+  for(const c of cands){
+    const cn=norm(c);
+    if(cn.length>=2&&n.length>cn.length&&n.startsWith(cn)&&/[\s\-:'’]/.test(n[cn.length])){
+      const rest=name.slice(c.length).replace(/^[\s\-:]+/,"").trim();
+      if(rest&&!/^['’]s\b/i.test(rest))return rest;
+    }
+  }
+  return name;
+}
+let REMOVED={};
+function fragOrRemoved(id){return FRAGS.find(fr=>fr.id===id)||REMOVED[id]||null;}
 function fragSlots(f){const a=[f.slot];(f.alsoSlots||[]).forEach(x=>{if(x&&!a.includes(x))a.push(x);});return a;}
 const SLOTMAP=Object.fromEntries(SLOTS.map(s=>[s.id,s]));
 // Local-calendar date keys. toISOString() is UTC, which rolls to "tomorrow"
@@ -1395,7 +1415,7 @@ async function fbSet(path,data){
 
 // ── INIT ──
 (async()=>{
-  const [fd,sd,wd,cd,vn,pt,nt,bgr,tdis]=await Promise.all([fbGet("/fragrances"),fbGet("/collection"),fbGet("/wishlist"),fbGet("/customFrags"),fbGet("/verifiedNotes"),fbGet("/housePriceTier"),fbGet("/notes"),fbGet("/settings/background"),fbGet("/tasteDismissed")]);
+  const [fd,sd,wd,cd,vn,pt,nt,bgr,tdis,rmv]=await Promise.all([fbGet("/fragrances"),fbGet("/collection"),fbGet("/wishlist"),fbGet("/customFrags"),fbGet("/verifiedNotes"),fbGet("/housePriceTier"),fbGet("/notes"),fbGet("/settings/background"),fbGet("/tasteDismissed"),fbGet("/removedFrags")]);
   if(Array.isArray(fd)&&fd.length>0)FRAGS=fd;
   else if(fd&&typeof fd==="object")FRAGS=Object.values(fd);
   if(sd&&typeof sd==="object")acquired=sd;
@@ -1406,6 +1426,7 @@ async function fbSet(path,data){
   if(nt&&typeof nt==="object")NOTES=nt;
   bgAdoptRemote(bgr);
   if(tdis&&typeof tdis==="object")TASTE_DISMISSED=tdis;
+  if(rmv&&typeof rmv==="object")REMOVED=rmv;
   loadTasteLogs();
   await maybeCompileLastMonth();
   loadRemoteSuggestions();
@@ -1585,7 +1606,7 @@ async function renderPick(surprise=false){
     '<div class="pick-card">'
       +'<div class="pick-card-accent" style="background:'+slot.color+'"></div>'
       +'<div class="pick-card-body">'
-        +'<div class="pick-name">'+frag.name+'</div>'
+        +'<div class="pick-name">'+shortName(frag.name,frag.house)+'</div>'
         +'<div class="pick-house">'+frag.house+'</div>'
         +'<div class="pick-notes">'+pills+'</div>'
         +'<div class="pick-reason">'+reason+'</div>'
@@ -1601,7 +1622,7 @@ async function renderPick(surprise=false){
     menuWrap.innerHTML='<div class="menu-pick-card" onclick="goTo(\'today\')">'
       +'<div class="menu-pick-accent" style="background:'+slot.color+'"></div>'
       +'<div class="menu-pick-label">Today\'s Pick</div>'
-      +'<div class="menu-pick-name">'+frag.name+'</div>'
+      +'<div class="menu-pick-name">'+shortName(frag.name,frag.house)+'</div>'
       +'<div class="menu-pick-house">'+frag.house+'</div>'
       +'<div class="menu-pick-reason">'+reason+'</div>'
     +'</div>';
@@ -1653,7 +1674,7 @@ async function openLogModal(dateKey){
     '<div class="log-house-head">'+esc(h)+'</div>'
     +byHouse[h].sort((x,y)=>cmp(x.name||"",y.name||"")).map(g=>
       '<div class="log-item" id="log-'+g.ids[0]+'" onclick="toggleLog(\''+g.ids[0]+'\')">'
-        +'<div><div class="log-item-name">'+esc(g.name)+'</div><div class="log-item-house">'+esc(g.house)+'</div></div>'
+        +'<div><div class="log-item-name">'+esc(shortName(g.name,g.house))+'</div><div class="log-item-house">'+esc(g.house)+'</div></div>'
         +'<div class="log-check" id="logck-'+g.ids[0]+'"></div>'
       +'</div>'
     ).join("")
@@ -1784,10 +1805,10 @@ function renderCollection(){
         +'" style="--acq-tint:'+tint.replace(/[\d.]+\)$/,'.28)')+';background:linear-gradient(90deg,#2E2620 45%,'+tint+' 100%)" onclick="toggleAcq(\''+frag.id+'\')">'
         +'<div class="fa" style="background:'+accent+'"></div>'
         +'<div class="fb2">'
-          +'<div class="ml"><div class="fn">'+frag.name+mark+'</div><div class="fh">'+frag.house+'</div>'+caut+'<div class="lon">'+(frag.longevity||"")+'</div><span class="sb" style="'+ss+'">'+(frag.maxSprays||"")+'</span></div>'
+          +'<div class="ml"><div class="fn">'+shortName(frag.name,frag.house)+mark+'</div><div class="fh">'+frag.house+'</div>'+caut+'<div class="lon">'+(frag.longevity||"")+'</div><span class="sb" style="'+ss+'">'+(frag.maxSprays||"")+'</span></div>'
           +'<div class="mr"><div class="cb">'+(isAcq?chk:"")+'</div><div class="spc"></div><div class="notes">'+pills+'</div></div>'
           +'<div class="di">'
-            +'<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:3px"><div class="fn">'+frag.name+mark+'</div><div class="cb">'+(isAcq?chk:"")+'</div></div>'
+            +'<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:3px"><div class="fn">'+shortName(frag.name,frag.house)+mark+'</div><div class="cb">'+(isAcq?chk:"")+'</div></div>'
             +'<div class="fh">'+frag.house+'</div>'
             +'<div class="notes" style="margin-bottom:12px">'+pills+'</div>'
             +caut
@@ -1845,9 +1866,9 @@ async function renderWearLog(){
     const worn=entry.worn||[];
     const label=formatLogDate(d,{weekday:"short",month:"short",day:"numeric",year:"numeric"});
     const fragHtml=worn.map(id=>{
-      const f=FRAGS.find(fr=>fr.id===id);
+      const f=fragOrRemoved(id);
       return f
-        ?'<div class="wearlog-frag">'+f.name+'<span class="wearlog-frag-house">'+f.house+'</span></div>'
+        ?'<div class="wearlog-frag">'+shortName(f.name,f.house)+'<span class="wearlog-frag-house">'+f.house+'</span></div>'
         :'<div class="wearlog-frag">'+id+'</div>';
     }).join("");
     return '<div class="wearlog-day">'
@@ -1893,7 +1914,7 @@ async function renderWearChart(){
     (entry.worn||[]).forEach(id=>{counts[id]=(counts[id]||0)+1;});
   });
   const rows=Object.entries(counts).map(([id,count])=>{
-    const f=FRAGS.find(fr=>fr.id===id);
+    const f=fragOrRemoved(id);
     return {id,name:f?f.name:id,house:f?f.house:"",count};
   }).sort((a,b)=>b.count-a.count);
 
@@ -1907,7 +1928,7 @@ async function renderWearChart(){
     const pct=Math.max(4,Math.round((r.count/max)*100));
     return '<div class="chart-row">'
       +'<div class="chart-row-label">'
-        +'<span class="chart-row-name">'+r.name+(r.house?' <span class="chart-row-house">— '+r.house+'</span>':"")+'</span>'
+        +'<span class="chart-row-name">'+shortName(r.name,r.house)+(r.house?' <span class="chart-row-house">— '+r.house+'</span>':"")+'</span>'
         +'<span class="chart-row-count">'+r.count+'×</span>'
       +'</div>'
       +'<div class="chart-bar-track"><div class="chart-bar-fill" style="width:'+pct+'%"></div></div>'
@@ -1991,9 +2012,9 @@ async function buildMonthCalendarHtml(key){
       const worn=entry.worn||[];
       const dLabel=formatLogDate(d,{weekday:"short",month:"short",day:"numeric"});
       const fragHtml=worn.map(id=>{
-        const f=FRAGS.find(fr=>fr.id===id);
+        const f=fragOrRemoved(id);
         return f
-          ?'<div class="wearlog-frag">'+f.name+'<span class="wearlog-frag-house">'+f.house+'</span></div>'
+          ?'<div class="wearlog-frag">'+shortName(f.name,f.house)+'<span class="wearlog-frag-house">'+f.house+'</span></div>'
           :'<div class="wearlog-frag">'+id+'</div>';
       }).join("");
       return '<div class="wearlog-day">'
@@ -2104,7 +2125,7 @@ async function renderYearEnd(){
     '<div class="ye-card"><div class="ye-card-label">Days Logged</div><div class="ye-card-value">'+totalDays+'</div><div class="ye-card-sub">days of wear tracked this year</div></div>'
     +'<div class="ye-card"><div class="ye-card-label">Total Wears</div><div class="ye-card-value">'+totalWears+'</div><div class="ye-card-sub">fragrance applications logged</div></div>'
     +'<div class="ye-card"><div class="ye-card-label">Months Logged</div><div class="ye-card-value">'+effectiveYearKeys.length+'</div><div class="ye-card-sub">of 12 months tracked</div></div>'
-    +(topFrag?'<div class="ye-card"><div class="ye-card-label">Most Worn</div><div class="ye-card-value">'+topFrag.name+'</div><div class="ye-card-sub">'+topFrag.house+' · worn '+(topEntry[1])+'x</div></div>':"");
+    +(topFrag?'<div class="ye-card"><div class="ye-card-label">Most Worn</div><div class="ye-card-value">'+shortName(topFrag.name,topFrag.house)+'</div><div class="ye-card-sub">'+topFrag.house+' · worn '+(topEntry[1])+'x</div></div>':"");
 }
 
 // ── SUGGESTIONS ──
@@ -2392,7 +2413,7 @@ function renderSuggestions(){
         const why=x.why.length?"Matches your taste for "+x.why.join(" · "):(x.gapOcc?"Fills a gap in your "+(SLOTMAP[x.gapOcc]||{}).label+" slot":"Something new to try");
         return '<div class="sugg-card'+(isDis?" dismissed":"")+'">'
           +heart
-          +'<div class="sugg-name">'+s.name+'</div>'
+          +'<div class="sugg-name">'+shortName(s.name,s.house)+'</div>'
           +'<div class="sugg-house">'+s.house+'</div>'
           +'<div class="sugg-tags">'
             +s.tags.map(tg=>'<span class="sugg-tag">'+tg+'</span>').join("")
@@ -2423,7 +2444,7 @@ function renderWishlist(){
     const heart='<div class="wl-btn active" onclick="toggleWishlist(\''+s.id+'\',event)"><svg viewBox="0 0 24 24"><path d="M12 21s-7.2-4.4-9.7-9C.6 8.2 2.6 4.6 6.3 4.6c2 0 3.6 1.1 5.7 3.4 2.1-2.3 3.7-3.4 5.7-3.4 3.7 0 5.7 3.6 4 7.4-2.5 4.6-9.7 9-9.7 9z"/></svg></div>';
     return '<div class="sugg-card">'
       +heart
-      +'<div class="sugg-name">'+s.name+'</div>'
+      +'<div class="sugg-name">'+shortName(s.name,s.house)+'</div>'
       +'<div class="sugg-house">'+s.house+'</div>'
       +'<div class="sugg-tags">'
         +(s.tags||[]).map(t=>'<span class="sugg-tag">'+t+'</span>').join("")
@@ -4010,7 +4031,7 @@ function bottleCardHtml(e){
     +'</div>'
     +(e.locked?'<div class="closet-lock">🔒</div>':"")
     +'<div class="closet-tooltip-data" style="display:none">'
-      +'<div class="closet-tooltip-name">'+e.name+'</div>'
+      +'<div class="closet-tooltip-name">'+shortName(e.name,e.house)+'</div>'
       +'<div class="closet-tooltip-house">'+e.house+'</div>'
       +'<div class="closet-tooltip-notes">'
         +'<div><b>Top:</b> '+pyr.top+'</div>'
@@ -4899,11 +4920,13 @@ function openCardMenu(id,x,y){
   const have=fragSlots(f);
   const m=document.getElementById("card-menu");
   const dot=sl=>'<span class="cm-dot" style="background:'+sl.color+'"></span>';
-  let h='<div class="cm-h">'+f.name.replace(/</g,"&lt;")+'</div>';
+  let h='<div class="cm-h">'+shortName(f.name,f.house).replace(/</g,"&lt;")+'</div>';
   const add=SLOTS.filter(sl=>!have.includes(sl.id));
   h+=add.map(sl=>'<button data-act="add" data-slot="'+sl.id+'">'+dot(sl)+'Also add to '+sl.label+'</button>').join("");
   if(have.length>1)h+=have.map(id2=>{const sl=SLOTMAP[id2];return '<button class="rm" data-act="rm" data-slot="'+id2+'">Remove from '+(sl?sl.label:id2)+'</button>';}).join("");
-  if(!add.length&&have.length<=1)h+='<div class="cm-h">Nothing to add</div>';
+  h+='<div class="cm-h">Remove from collection</div>'
+    +'<button class="rm" data-act="gone" data-slot="emptied">Bottle emptied</button>'
+    +'<button class="rm" data-act="gone" data-slot="sold">Sold</button>';
   m.innerHTML=h;
   m.classList.add("show");
   const w=m.offsetWidth,hh=m.offsetHeight;
@@ -4919,6 +4942,16 @@ function closeCardMenu(){const m=document.getElementById("card-menu");if(m)m.cla
 function cardMenuAct(id,act,slotId){
   const f=FRAGS.find(q=>q.id===id);if(!f)return;
   const label=(SLOTMAP[slotId]||{}).label;
+  if(act==="gone"){
+    const reason=slotId==="sold"?"sold":"emptied";
+    REMOVED[f.id]={id:f.id,name:f.name,house:f.house,notes:f.notes||[],reason:reason,date:localDateKey()};
+    FRAGS=FRAGS.filter(q=>q.id!==f.id);
+    delete acquired[f.id];delete wishlist[f.id];
+    fbSet("/fragrances",FRAGS);fbSet("/collection",acquired);fbSet("/wishlist",wishlist);fbSet("/removedFrags",REMOVED);
+    renderCollection();
+    showToast(shortName(f.name,f.house)+" removed — "+(reason==="sold"?"sold":"bottle emptied"));
+    return;
+  }
   if(act==="add"){
     if(fragSlots(f).includes(slotId))return;
     f.alsoSlots=(f.alsoSlots||[]).concat(slotId);
@@ -5643,7 +5676,7 @@ function afConfirmCard(m){
     +'<span class="sugg-tag ai">Found via web search</span>';
   const dataAttr=encodeURIComponent(JSON.stringify(m)).replace(/'/g,"%27");
   return '<div class="af-result-card" id="afcard-'+m.id+'">'
-    +'<div class="sugg-name">'+m.name+'</div>'
+    +'<div class="sugg-name">'+shortName(m.name,m.house)+'</div>'
     +'<div class="sugg-house">'+m.house+'</div>'
     +(tagsHtml?'<div class="sugg-tags">'+tagsHtml+'</div>':"")
     +(m.reason?'<div class="sugg-reason">'+m.reason+'</div>':"")
@@ -5669,7 +5702,7 @@ function afResultCard(m){
     +(m.aiMatch?'<span class="sugg-tag ai">AI Match</span>':"");
   const dataAttr=encodeURIComponent(JSON.stringify(m)).replace(/'/g,"%27");
   return '<div class="af-result-card">'
-    +'<div class="sugg-name">'+m.name+'</div>'
+    +'<div class="sugg-name">'+shortName(m.name,m.house)+'</div>'
     +'<div class="sugg-house">'+m.house+'</div>'
     +(tagsHtml?'<div class="sugg-tags">'+tagsHtml+'</div>':"")
     +(m.reason?'<div class="sugg-reason">'+m.reason+'</div>':"")
