@@ -736,7 +736,7 @@ html.light .sugg-tag.ai{color:#1E4B6B}
 /* ── BONSAI MENU (PC only; phones keep the petals) ── */
 #bonsaiStage{position:absolute;inset:0;z-index:0;visibility:hidden;pointer-events:none;background:#07090c}
 #menu.bonsai-on{overflow:hidden}
-#menu.bonsai-on #bonsaiStage{visibility:visible;pointer-events:auto}
+#menu.bonsai-on #bonsaiStage{visibility:visible;pointer-events:auto;animation:bzin .6s ease-out both}
 #bz-canvas{position:absolute;inset:0}
 #bz-canvas canvas{display:block;touch-action:none;outline:none}
 #menu.bonsai-on .menu-header{position:relative;z-index:3;border-bottom:none;pointer-events:none;background:linear-gradient(rgba(7,9,12,.85),rgba(7,9,12,0))}
@@ -750,7 +750,10 @@ html.light .sugg-tag.ai{color:#1E4B6B}
 #bz-loading{display:none;position:absolute;z-index:2;left:50%;top:52%;transform:translate(-50%,-50%);font:italic 300 22px Georgia,serif;letter-spacing:.04em;color:#cdb98f;text-align:center;pointer-events:none}
 #bz-loading::after{content:'';display:block;width:34px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,#E8A3B6,transparent);animation:bzpulse 1.6s ease-in-out infinite}
 @keyframes bzpulse{0%,100%{opacity:.25;transform:scaleX(.5)}50%{opacity:1;transform:scaleX(1)}}
-#menu.bonsai-loading #bz-loading{display:block}
+#menu.bonsai-loading #bz-loading{display:block;animation:bzin .5s ease-out .15s both}
+#menu.bonsai-leaving #bz-loading{animation:bzout .4s ease-out forwards}
+@keyframes bzin{from{opacity:0}to{opacity:1}}
+@keyframes bzout{from{opacity:1}to{opacity:0}}
 #menu.bonsai-loading .bloom-wrap,#menu.bonsai-loading .bloom-hint{visibility:hidden}
 #bz-tip{position:fixed;z-index:6;pointer-events:none;display:none;transform:translate(-50%,-135%);background:rgba(14,11,9,.9);border:1px solid rgba(217,199,163,.3);border-radius:999px;padding:5px 14px;font:italic 400 15px Georgia,serif;color:#F3E6C8;white-space:nowrap}
 #bz-dots{position:absolute;z-index:3;right:26px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:9px}
@@ -769,6 +772,9 @@ html.light .sugg-tag.ai{color:#1E4B6B}
   .page,.modal-sheet,.toast{transition-duration:.01ms !important}
   *{animation-duration:.01ms !important;animation-iteration-count:1 !important;scroll-behavior:auto !important}
 }
+#cover{display:none !important}
+.menu-header{justify-content:center}
+.menu-header-text{text-align:center}
 </style>
 </head>
 <body>
@@ -932,7 +938,7 @@ html.light .sugg-tag.ai{color:#1E4B6B}
 </div>
 
 <!-- MENU -->
-<div id="menu" class="page hidden">
+<div id="menu" class="page">
   <div id="bz-loading" role="status" aria-live="polite">Watering the tree&hellip;</div>
   <div id="bonsaiStage">
     <div id="bz-canvas"></div>
@@ -946,7 +952,6 @@ html.light .sugg-tag.ai{color:#1E4B6B}
     <div id="bz-tip" role="presentation"></div>
   </div>
   <div class="menu-header">
-    <button class="menu-back-btn" onclick="backToCover()">‹ Back</button>
     <div class="menu-header-text">
       <div class="menu-logo">The <em>Gallery</em></div>
       <div class="menu-byline">by Mark Lee</div>
@@ -1327,8 +1332,9 @@ html.light .sugg-tag.ai{color:#1E4B6B}
 
 <script>
 document.addEventListener("DOMContentLoaded",()=>{
-  document.getElementById("cover-btn").addEventListener("click",enterApp);
-  document.getElementById("cover").addEventListener("click",enterApp);
+  // No title page any more: the menu is the first thing shown.
+  pageHistory=["menu"];
+  setTimeout(showSprayWarning,900);
 });
 const FB="https://fragrances-ccf69-default-rtdb.firebaseio.com";
 // TODO: replace with your deployed Cloud Functions base URL after `firebase deploy` — see DEPLOY_INSTRUCTIONS.md
@@ -6915,6 +6921,7 @@ function buildSet(){
   strip(2*SZ,GW,-SX-GW/2,0,-Math.PI/2,0.6);strip(2*SZ,GW,SX+GW/2,0,Math.PI/2,0.6);
   applyWater();
   try{buildFish();}catch(e){console.error('fish',e);fish=[];}
+  buildBoard();
 }
 
 /* ---------- geometry builders ---------- */
@@ -7366,6 +7373,52 @@ function applyWater(){
   GLOWMATS.forEach(g=>{g.opacity=Math.min(1,0.4*P.edgeGlow*g.userData.k);g.visible=g.opacity>0.005;});
 }
 
+/* ---------- the notice board (opens Notes) ---------- */
+const boardGroup=new THREE.Group();scene.add(boardGroup);
+const boardLight=new THREE.PointLight(0xffe2b8,5,6,1.6);boardGroup.add(boardLight);
+let boardHover=false,boardCount=-1;
+function noteCount(){try{return Object.values(NOTES||{}).filter(n=>n&&n.id).length;}catch(_){return 0;}}
+function buildBoard(){
+  while(boardGroup.children.length>1){const c=boardGroup.children.pop();c.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
+  boardCount=noteCount();
+  const rnd=mulberry32(77);
+  const wood=new THREE.MeshStandardMaterial({color:0x76604f,roughness:0.88,metalness:0,bumpMap:BARK_BUMP,bumpScale:1.4,envMapIntensity:0.3});
+  const woodD=new THREE.MeshStandardMaterial({color:0x5e4b3d,roughness:0.9,metalness:0,bumpMap:BARK_BUMP,bumpScale:1.2,envMapIntensity:0.25});
+  const paperM=new THREE.MeshStandardMaterial({color:0xd8ccb2,roughness:0.95,emissive:0x2c2418,emissiveIntensity:0.6});
+  const pinM=new THREE.MeshStandardMaterial({color:0xb08a4a,roughness:0.4,metalness:0.6});
+  const add=(g,m,x,y,z,rx,ry,rz)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);o.castShadow=true;o.receiveShadow=true;boardGroup.add(o);return o;};
+  const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+  // stone footing
+  add(B(2.35,0.1,0.85),slabMat,0,0.05,0);
+  // posts
+  add(B(0.17,1.55,0.17),woodD,-0.9,0.88,0,0,0,0.02);add(B(0.17,1.55,0.17),woodD,0.9,0.88,0,0,0,-0.015);
+  // back planks
+  for(let i=0;i<7;i++){const w=0.225;add(B(w-0.012,0.95,0.045),wood,-0.675+i*w+(rnd()-.5)*0.01,0.93,-0.02,0,0,(rnd()-.5)*0.01);}
+  // bottom rail and top rail
+  add(B(1.72,0.19,0.09),wood,0,0.38,0.03);add(B(1.72,0.07,0.07),woodD,0,1.43,0.0);
+  // roof: three planks and two straps
+  for(let i=0;i<3;i++)add(B(2.12,0.045,0.3),wood,0,1.62+i*0.012,-0.12+i*0.2-0.02,-0.16+i*0.01,0,0);
+  add(B(0.12,0.03,0.46),woodD,-0.72,1.665,0.04,-0.12,0,0);add(B(0.12,0.03,0.46),woodD,0.72,1.665,0.04,-0.12,0,0);
+  // pinned notes: one per saved note (up to 8)
+  const n=Math.max(1,Math.min(8,boardCount));
+  const slots=[[-0.55,1.12],[-0.1,1.17],[0.42,1.13],[0.68,0.84],[0.1,0.82],[-0.5,0.74],[-0.08,0.52],[0.5,0.5]];
+  for(let i=0;i<n;i++){
+    const [x,y]=slots[i],w=0.26+rnd()*0.1,h=0.28+rnd()*0.1,rz=(rnd()-.5)*0.28;
+    add(B(w,h,0.012),paperM,x,y,0.036,0,0,rz);
+    add(new THREE.SphereGeometry(0.02,10,8),pinM,x+Math.sin(rz)*h*0.38*-1,y+Math.cos(rz)*h*0.38,0.05);
+  }
+  // place it on the floor, left of the moat, turned toward the viewer
+  const bx=-(dims.trayHW+1.7),bz=dims.trayHD*0.3;
+  boardGroup.position.set(bx,0,bz);boardGroup.rotation.y=0.5;boardGroup.scale.setScalar(1.05);
+  boardLight.position.set(0.2,1.9,1.1);
+}
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function boardHit(cx,cy){
+  const r=renderer.domElement.getBoundingClientRect();
+  ndc.set(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+  return ray.intersectObject(boardGroup,true).length>0;
+}
+
 /* ---------- camera moves ---------- */
 let cur=-1,anim=null,tour=false,tourT=0;
 function goTo(i){
@@ -7432,15 +7485,16 @@ function openPage(i){
 dom.addEventListener('pointerdown',e=>{downAt={x:e.clientX,y:e.clientY,t:performance.now()};});
 dom.addEventListener('pointerup',e=>{
   if(!downAt)return;const moved=Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y),dt=performance.now()-downAt.t;downAt=null;
-  if(moved<6&&dt<500){const i=pickMarker(e.clientX,e.clientY);if(i>=0)openPage(i);}
+  if(moved<6&&dt<500){const i=pickMarker(e.clientX,e.clientY);if(i>=0)openPage(i);else if(boardHit(e.clientX,e.clientY))openBoard();}
 });
 dom.addEventListener('pointermove',e=>{
   if(e.buttons)return;
-  hoverI=pickMarker(e.clientX,e.clientY);
+  hoverI=pickMarker(e.clientX,e.clientY);boardHover=false;
   dom.style.cursor=hoverI>=0?'pointer':'';
   const tip=$('tip');
   if(hoverI>=0){tip.textContent=sections[hoverI].label;tip.style.left=e.clientX+'px';tip.style.top=e.clientY+'px';tip.style.display='block';}
-  else tip.style.display='none';
+  else if(boardHit(e.clientX,e.clientY)){boardHover=true;dom.style.cursor='pointer';tip.textContent='Notes';tip.style.left=e.clientX+'px';tip.style.top=e.clientY+'px';tip.style.display='block';}
+  else{tip.style.display='none';boardHover=false;}
 });
 dom.addEventListener('pointerleave',()=>{hoverI=-1;$('tip').style.display='none';});
 $('open').addEventListener('click',()=>{if(cur>=0)openPage(cur);});
@@ -7460,6 +7514,7 @@ function applyLive(){
   applyPetals();
 }
 function updateSettingsText(){}
+function openBoard(){if(menuActive()&&typeof window.notesViewOpen==='function')window.notesViewOpen();}
 function fullRebuild(){buildSet();buildAll();}
 
 /* ---------- loop ---------- */
@@ -7487,8 +7542,10 @@ function frame(){
   const dp=dustGeo.attributes.position;for(let i=0;i<dustN;i++){dp.array[i*3+1]+=Math.sin(time*0.3+dustSeed[i])*0.0006;dp.array[i*3]+=Math.cos(time*0.2+dustSeed[i])*0.0004;}dp.needsUpdate=true;
   markerGroup.children.forEach((sp,i)=>{const on=i===cur,hv=i===hoverI;sp.scale.setScalar((on?0.42:0.28)*(hv?1.45:1)*P.scale*(1+0.12*Math.sin(time*2+i)));sp.material.opacity=(on||hv)?1:0.7;});
   if(tour&&!anim){tourT+=dt;if(tourT>3.2){tourT=0;goTo(cur+1);}}
+  boardLight.intensity=THREE.MathUtils.lerp(boardLight.intensity,boardHover?9:5,0.15);
+  {const nc=noteCount();if(nc!==boardCount)buildBoard();}
   renderer.render(scene,camera);
-  if(!shown){shown=true;mnEl.classList.add('bonsai-on');mnEl.classList.remove('bonsai-loading');}
+  if(!shown){shown=true;mnEl.classList.add('bonsai-on','bonsai-leaving');setTimeout(()=>mnEl.classList.remove('bonsai-loading','bonsai-leaving'),450);}
   requestAnimationFrame(frame);
 }
 frame();
